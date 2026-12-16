@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>La Guglia d'Eclissi - Xbox Edition</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: #07070c;
+      color: #f4f0e0;
+      font-family: "Segoe UI", system-ui, sans-serif;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+    #topbar {
+      position: fixed;
+      top: 10px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      gap: 14px;
+      align-items: center;
+      background: rgba(16, 18, 28, 0.88);
+      border: 1px solid #28b846;
+      padding: 6px 14px;
+      border-radius: 6px;
+      font-size: 13px;
+      z-index: 10;
+    }
+    #pad-pill { color: #4be86d; font-weight: 700; }
+    button {
+      background: #107c10;
+      color: #fff;
+      border: 1px solid #4be86d;
+      padding: 4px 10px;
+      border-radius: 4px;
+      cursor: pointer;
+      font-weight: 600;
+    }
+    button:hover { background: #189a18; }
+    canvas.emscripten {
+      width: min(100vw, calc(100vh * 1.6));
+      height: min(100vh, calc(100vw / 1.6));
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+      background: #000;
+      outline: none;
+    }
+  </style>
+</head>
+<body>
+  <div id="topbar">
+    <span id="pad-pill">XBOX EDITION</span>
+    <span>Su Xbox Edge: tieni premuto il tasto Menu per passare ai Controlli di Gioco</span>
+    <button onclick="goFull()">Schermo Intero</button>
+  </div>
+  <canvas class="emscripten" id="canvas" oncontextmenu="event.preventDefault()" tabindex="-1"></canvas>
+  <script>
+    function goFull() {
+      var el = document.documentElement;
+      if (el.requestFullscreen) el.requestFullscreen();
+      document.getElementById('canvas').focus();
+    }
+    window.addEventListener("gamepadconnected", function(e) {
+      document.getElementById("pad-pill").textContent = "PAD CONNESSO: " + e.gamepad.id.slice(0, 24);
+      document.getElementById('canvas').focus();
+    });
+    var Module = {
+      canvas: (function() { return document.getElementById('canvas'); })()
+    };
+  </script>
+  {{{ SCRIPT }}}
+</body>
+</html>

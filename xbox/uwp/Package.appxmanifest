@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:mp="http://schemas.microsoft.com/appx/2014/phone/manifest"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  IgnorableNamespaces="uap mp">
+
+  <Identity
+    Name="Sololuminoso.LaGugliaXbox"
+    Publisher="CN=Sololuminoso"
+    Version="1.0.0.0" />
+
+  <mp:PhoneIdentity PhoneProductId="9a6e8d40-4107-4eac-a19f-c1f998188872" PhonePublisherId="00000000-0000-0000-0000-000000000000"/>
+
+  <Properties>
+    <DisplayName>La Guglia d'Eclissi - Xbox Edition</DisplayName>
+    <PublisherDisplayName>Sololuminoso</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+  </Properties>
+
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Universal" MinVersion="10.0.17763.0" MaxVersionTested="10.0.22621.0" />
+  </Dependencies>
+
+  <Resources>
+    <Resource Language="it-IT"/>
+  </Resources>
+
+  <Applications>
+    <Application Id="App"
+      Executable="$targetnametoken$.exe"
+      EntryPoint="LaGugliaXbox.App">
+      <uap:VisualElements
+        DisplayName="La Guglia d'Eclissi"
+        Square150x150Logo="Assets\Logo150x150.png"
+        Square44x44Logo="Assets\Logo44x44.png"
+        Description="Roguelike Deckbuilder 2D in Italiano ottimizzato per Controller Xbox e Console Xbox One / Series X|S"
+        BackgroundColor="#0D0C14">
+        <uap:DefaultTile Wide310x150Logo="Assets\Wide310x150.png" />
+        <uap:SplashScreen Image="Assets\Splash620x300.png" BackgroundColor="#0D0C14" />
+        <uap:InitialRotationPreference>
+          <uap:Rotation Preference="landscape"/>
+        </uap:InitialRotationPreference>
+      </uap:VisualElements>
+    </Application>
+  </Applications>
+</Package>
