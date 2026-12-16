@@ -1,75 +1,53 @@
-name: Build Xbox Edition (UWP Console, Edge WebAssembly & PC Pad)
+name: Build PC & Xbox Editions
 
 on:
   push:
     branches: [ main ]
-    paths:
-      - 'xbox/**'
-      - '.github/workflows/xbox-build.yml'
   workflow_dispatch:
 
 jobs:
-  xbox-uwp-console:
-    name: Xbox One & Series X|S (UWP x64)
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Configure CMake for Xbox UWP (WindowsStore x64)
-        run: |
-          cmake -S xbox/uwp -B build-uwp `
-            -G "Visual Studio 17 2022" `
-            -A x64 `
-            -DCMAKE_SYSTEM_NAME=WindowsStore `
-            -DCMAKE_SYSTEM_VERSION=10.0
-
-      - name: Build Xbox UWP AppX Package
-        run: |
-          cmake --build build-uwp --config Release -- `
-            /p:UapAppxPackageBuildMode=SideloadOnly `
-            /p:AppxBundle=Never
-
-      - name: Upload Xbox Console UWP Package Artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: LaGuglia-Xbox-UWP-x64
-          path: |
-            build-uwp/AppPackages/**
-            build-uwp/Release/**
-
-  xbox-edge-webassembly:
-    name: Xbox Edge Browser (WebAssembly + SDL2)
+  build-all:
+    name: Build Windows x64 (Original & Xbox Pad) + Xbox Edge WebAssembly
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
+      - name: Install MinGW-w64 x64 Cross-Compiler
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y g++-mingw-w64-x86-64 zip
+
+      - name: Build Original Windows x64 Edition
+        run: |
+          mkdir -p dist-orig
+          x86_64-w64-mingw32-g++ -O2 -Wall -Wextra -static -static-libgcc -static-libstdc++ -mwindows \
+            src/main.cpp src/engine2d.cpp src/audio.cpp src/sprites.cpp src/data.cpp src/map2d.cpp src/game2d.cpp \
+            -lgdi32 -lwinmm -o dist-orig/LaGuglia2D.exe
+          cp README.md dist-orig/
+
+      - name: Build Xbox Controller Windows x64 Edition
+        run: |
+          mkdir -p dist-xbox-pc
+          x86_64-w64-mingw32-g++ -O2 -Wall -Wextra -static -static-libgcc -static-libstdc++ -mwindows \
+            xbox/src/main.cpp xbox/src/engine2d.cpp xbox/src/audio.cpp xbox/src/sprites.cpp \
+            xbox/src/data.cpp xbox/src/map2d.cpp xbox/src/game2d.cpp \
+            -lgdi32 -lwinmm -o dist-xbox-pc/LaGuglia_XboxEdition.exe
+          cp xbox/README_XBOX.md dist-xbox-pc/
+
       - name: Setup Emscripten SDK
         uses: mymindstorm/setup-emsdk@v14
 
-      - name: Build WebAssembly Xbox Edition
+      - name: Build Xbox Edge WebAssembly Edition
         run: |
           chmod +x xbox/web/build_web_xbox.sh
           ./xbox/web/build_web_xbox.sh
+          cp xbox/README_XBOX.md xbox/web/dist/
 
-      - name: Upload Xbox WebAssembly Artifact
+      - name: Upload Build Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: LaGuglia-Xbox-Edge-Web
-          path: xbox/web/dist/
-
-  xbox-pc-controller:
-    name: Windows x64 + Xbox Controller (XInput)
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Configure & Build Windows x64 Xbox Pad Edition
-        run: |
-          cmake -S xbox/uwp -B build-win64 -G "Visual Studio 17 2022" -A x64
-          cmake --build build-win64 --config Release
-
-      - name: Upload Windows x64 Xbox Controller Executable
-        uses: actions/upload-artifact@v4
-        with:
-          name: LaGuglia-Windows-XboxPad-x64
-          path: build-win64/Release/LaGugliaXbox.exe
+          name: LaGuglia-All-Builds
+          path: |
+            dist-orig/
+            dist-xbox-pc/
+            xbox/web/dist/

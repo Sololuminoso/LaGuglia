@@ -1,0 +1,113 @@
+name: Publish GitHub Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag_name:
+        description: 'Release tag (e.g. v1.0.0)'
+        required: true
+        default: 'v1.0.0'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build & Publish Public Release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Determine Version Tag
+        id: ver
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ github.event.inputs.tag_name }}"
+          else
+            TAG="${GITHUB_REF#refs/tags/}"
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+      - name: Install MinGW-w64 x64 Cross-Compiler & Zip
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y g++-mingw-w64-x86-64 zip
+
+      - name: Build 1 - Original PC Edition (Windows x64 Standalone)
+        run: |
+          TAG="${{ steps.ver.outputs.tag }}"
+          mkdir -p pkg/LaGuglia_Originale_PC
+          x86_64-w64-mingw32-g++ -O2 -Wall -Wextra -static -static-libgcc -static-libstdc++ -mwindows \
+            src/main.cpp src/engine2d.cpp src/audio.cpp src/sprites.cpp src/data.cpp src/map2d.cpp src/game2d.cpp \
+            -lgdi32 -lwinmm -o pkg/LaGuglia_Originale_PC/LaGuglia2D.exe
+          cp README.md pkg/LaGuglia_Originale_PC/
+          (cd pkg && zip -r "../LaGuglia_Originale_Windows_x64_${TAG}.zip" LaGuglia_Originale_PC)
+
+      - name: Build 2 - Xbox Controller PC Edition (Windows x64 Standalone + XInput)
+        run: |
+          TAG="${{ steps.ver.outputs.tag }}"
+          mkdir -p pkg/LaGuglia_XboxEdition_PC
+          x86_64-w64-mingw32-g++ -O2 -Wall -Wextra -static -static-libgcc -static-libstdc++ -mwindows \
+            xbox/src/main.cpp xbox/src/engine2d.cpp xbox/src/audio.cpp xbox/src/sprites.cpp \
+            xbox/src/data.cpp xbox/src/map2d.cpp xbox/src/game2d.cpp \
+            -lgdi32 -lwinmm -o pkg/LaGuglia_XboxEdition_PC/LaGuglia_XboxEdition.exe
+          cp xbox/README_XBOX.md pkg/LaGuglia_XboxEdition_PC/
+          (cd pkg && zip -r "../LaGuglia_XboxEdition_PC_Pad_x64_${TAG}.zip" LaGuglia_XboxEdition_PC)
+
+      - name: Setup Emscripten SDK
+        uses: mymindstorm/setup-emsdk@v14
+
+      - name: Build 3 - Xbox Console Edge Browser Edition (WebAssembly + SDL2)
+        run: |
+          TAG="${{ steps.ver.outputs.tag }}"
+          chmod +x xbox/web/build_web_xbox.sh
+          ./xbox/web/build_web_xbox.sh
+          mkdir -p pkg/LaGuglia_Xbox_Edge_Web
+          cp -r xbox/web/dist/* pkg/LaGuglia_Xbox_Edge_Web/
+          cp xbox/README_XBOX.md pkg/LaGuglia_Xbox_Edge_Web/
+          (cd pkg && zip -r "../LaGuglia_Xbox_Edge_WebAssembly_${TAG}.zip" LaGuglia_Xbox_Edge_Web)
+
+      - name: Package 4 - Xbox One & Series X|S Native UWP Dev Mode Project
+        run: |
+          TAG="${{ steps.ver.outputs.tag }}"
+          mkdir -p pkg/LaGuglia_Xbox_UWP_DevMode
+          cp -r xbox/src xbox/uwp xbox/README_XBOX.md pkg/LaGuglia_Xbox_UWP_DevMode/
+          (cd pkg && zip -r "../LaGuglia_Xbox_UWP_DevMode_Project_${TAG}.zip" LaGuglia_Xbox_UWP_DevMode)
+
+      - name: Write Release Notes
+        run: |
+          TAG="${{ steps.ver.outputs.tag }}"
+          cat << 'EOF' > release_notes.md
+          # La Guglia d'Eclissi — Release Ufficiale (PC & Xbox Edition)
+
+          Roguelike deckbuilder 2D in **C++** completamente in italiano, con motore grafico pixel-art `640x400`, sintetizzatore audio chiptune procedurale in tempo reale, ritratti stile *Stardew Valley*, **3 Atti da 10 piani ramificati** (30 piani totali) e **3 Archetipi originali**:
+          - **Torin, Fabbro delle Braci** — *Calore, Forgia & Scudo Incandescente*
+          - **Lyra, Tessitrice del Tempo** — *Eco Temporale, Gelo & Controllo*
+          - **Vesper, Cavaliere Lunare** — *Fasi Lunari, Eclissi & Rubavita*
+
+          ---
+
+          ## Pacchetti Scaricabili
+
+          1. **`LaGuglia_Originale_Windows_x64_*.zip`** — Versione originale per **PC Windows (64-bit standalone, zero DLL richieste)** ottimizzata per Mouse & Tastiera. Estrai ed esegui `LaGuglia2D.exe`.
+          2. **`LaGuglia_XboxEdition_PC_Pad_x64_*.zip`** — **Xbox Controller Edition per PC Windows (64-bit standalone)** con supporto nativo XInput, navigazione D-Pad / Levetta su tutte le schermate, badge colorati `(A)` `(B)` `(X)` `(Y)`, vibrazione (Rumble) e modalità Schermo Intero (`F11` / tasto `MENU`).
+          3. **`LaGuglia_Xbox_Edge_WebAssembly_*.zip`** — Edizione **HTML5 / WebAssembly + SDL2** giocabile direttamente su console **Xbox One / Xbox Series X|S** tramite il browser *Microsoft Edge* col controller Xbox (senza bisogno di Dev Mode).
+          4. **`LaGuglia_Xbox_UWP_DevMode_Project_*.zip`** — Progetto **UWP C++17** (*Direct3D 11 + XAudio2 + Windows.Gaming.Input*) pronto per la compilazione in Visual Studio e l'installazione nativa su console **Xbox One / Xbox Series X|S** in *Xbox Developer Mode*.
+          EOF
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.ver.outputs.tag }}
+          name: "La Guglia d'Eclissi ${{ steps.ver.outputs.tag }} — PC & Xbox Edition"
+          body_path: release_notes.md
+          draft: false
+          prerelease: false
+          files: |
+            LaGuglia_Originale_Windows_x64_${{ steps.ver.outputs.tag }}.zip
+            LaGuglia_XboxEdition_PC_Pad_x64_${{ steps.ver.outputs.tag }}.zip
+            LaGuglia_Xbox_Edge_WebAssembly_${{ steps.ver.outputs.tag }}.zip
+            LaGuglia_Xbox_UWP_DevMode_Project_${{ steps.ver.outputs.tag }}.zip

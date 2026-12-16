@@ -290,9 +290,9 @@ void loadXInputOnce() {
         g_xinputDll = LoadLibraryA(dlls[i]);
         if (g_xinputDll) {
             g_pfnXInputGetState = reinterpret_cast<PFN_XInputGetState>(
-                GetProcAddress(g_xinputDll, "XInputGetState"));
+                reinterpret_cast<void*>(GetProcAddress(g_xinputDll, "XInputGetState")));
             g_pfnXInputSetState = reinterpret_cast<PFN_XInputSetState>(
-                GetProcAddress(g_xinputDll, "XInputSetState"));
+                reinterpret_cast<void*>(GetProcAddress(g_xinputDll, "XInputSetState")));
             if (g_pfnXInputGetState) break;
             FreeLibrary(g_xinputDll);
             g_xinputDll = NULL;
