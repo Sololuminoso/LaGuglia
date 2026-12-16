@@ -5,17 +5,17 @@
 #include <cstring>
 
 #if defined(XBOX_BACKEND_UWP)
+#include <unknwn.h>
 #include <d3d11_1.h>
 #include <dxgi1_2.h>
-#include <d3dcompiler.h>
 #include <wrl/client.h>
 #include <winrt/Windows.Foundation.h>
 #include <winrt/Windows.Foundation.Collections.h>
 #include <winrt/Windows.ApplicationModel.Core.h>
 #include <winrt/Windows.UI.Core.h>
 #include <winrt/Windows.UI.ViewManagement.h>
-#include <winrt/Windows.Graphics.Display.h>
 #include <winrt/Windows.Gaming.Input.h>
+#include "uwp_shaders.inl"
 #elif defined(XBOX_BACKEND_SDL2)
 #include <SDL.h>
 #endif
@@ -86,20 +86,9 @@ struct UwpD3DState {
 };
 
 UwpD3DState g_uwp;
-
-const char* g_hlslQuad =
-    "Texture2D tex0 : register(t0);\n"
-    "SamplerState samp0 : register(s0);\n"
-    "struct VSOut { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; };\n"
-    "VSOut VSMain(uint id : SV_VertexID) {\n"
-    "    VSOut o;\n"
-    "    o.uv = float2((id << 1) & 2, id & 2);\n"
-    "    o.pos = float4(o.uv * float2(2.0, -2.0) + float2(-1.0, 1.0), 0.0, 1.0);\n"
-    "    return o;\n"
-    "}\n"
-    "float4 PSMain(VSOut i) : SV_TARGET {\n"
-    "    return float4(tex0.Sample(samp0, i.uv).rgb, 1.0);\n"
-    "}\n";
+volatile bool g_uwpWindowClosed = false;
+volatile bool g_uwpResizePending = false;
+volatile bool g_uwpBackInterrupt = false;
 
 bool createUwpRenderTarget() {
     g_uwp.rtv.Reset();
@@ -115,6 +104,9 @@ bool createUwpRenderTarget() {
 bool initUwpD3D() {
     CoreWindow window = CoreWindow::GetForCurrentThread();
     if (!window) return false;
+    g_uwpWindowClosed = false;
+    g_uwpResizePending = false;
+    g_uwpBackInterrupt = false;
 
     // Rimuove i bordi overscan TV di Xbox e disattiva il puntatore mouse virtuale
     try {
@@ -122,11 +114,18 @@ bool initUwpD3D() {
         window.PointerCursor(nullptr);
     } catch (...) {}
 
-    // Intercetta il tasto B su Xbox evitando che sospenda l'app tornando alla Dashboard
     try {
+        window.Closed([](CoreWindow const&, CoreWindowEventArgs const&) {
+            g_uwpWindowClosed = true;
+        });
+        window.SizeChanged([](CoreWindow const&, WindowSizeChangedEventArgs const&) {
+            g_uwpResizePending = true;
+        });
+        // Intercetta il tasto B su Xbox evitando che sospenda l'app tornando alla Dashboard
         SystemNavigationManager::GetForCurrentView().BackRequested(
             [](winrt::Windows::Foundation::IInspectable const&, BackRequestedEventArgs const& args) {
                 args.Handled(true);
+                g_uwpBackInterrupt = true;
             });
     } catch (...) {}
 
@@ -187,14 +186,8 @@ bool initUwpD3D() {
     if (FAILED(g_uwp.device->CreateTexture2D(&td, nullptr, &g_uwp.fbTex))) return false;
     if (FAILED(g_uwp.device->CreateShaderResourceView(g_uwp.fbTex.Get(), nullptr, &g_uwp.fbSrv))) return false;
 
-    ComPtr<ID3DBlob> vsBlob, psBlob, errBlob;
-    if (FAILED(D3DCompile(g_hlslQuad, std::strlen(g_hlslQuad), nullptr, nullptr, nullptr,
-                          "VSMain", "vs_4_0", 0, 0, &vsBlob, &errBlob))) return false;
-    if (FAILED(D3DCompile(g_hlslQuad, std::strlen(g_hlslQuad), nullptr, nullptr, nullptr,
-                          "PSMain", "ps_4_0", 0, 0, &psBlob, &errBlob))) return false;
-
-    g_uwp.device->CreateVertexShader(vsBlob->GetBufferPointer(), vsBlob->GetBufferSize(), nullptr, &g_uwp.vs);
-    g_uwp.device->CreatePixelShader(psBlob->GetBufferPointer(), psBlob->GetBufferSize(), nullptr, &g_uwp.ps);
+    if (FAILED(g_uwp.device->CreateVertexShader(g_vsQuadBytecode, sizeof(g_vsQuadBytecode), nullptr, &g_uwp.vs))) return false;
+    if (FAILED(g_uwp.device->CreatePixelShader(g_psQuadBytecode, sizeof(g_psQuadBytecode), nullptr, &g_uwp.ps))) return false;
 
     D3D11_SAMPLER_DESC sampDesc = {};
     sampDesc.Filter = D3D11_FILTER_MIN_MAG_MIP_POINT;
@@ -720,6 +713,10 @@ bool Engine2D::processEvents() {
             window.Dispatcher().ProcessEvents(
                 winrt::Windows::UI::Core::CoreProcessEventsOption::ProcessAllIfPresent);
         }
+        if (g_uwpWindowClosed) {
+            running = false;
+            return false;
+        }
         auto pads = winrt::Windows::Gaming::Input::Gamepad::Gamepads();
         padConnected = (pads.Size() > 0);
         if (padConnected) {
@@ -727,7 +724,7 @@ bool Engine2D::processEvents() {
             using winrt::Windows::Gaming::Input::GamepadButtons;
             auto b = reading.Buttons;
             rawPad[PAD_A]     = ((b & GamepadButtons::A) != GamepadButtons::None);
-            rawPad[PAD_B]     = ((b & GamepadButtons::B) != GamepadButtons::None);
+            rawPad[PAD_B]     = ((b & GamepadButtons::B) != GamepadButtons::None) || g_uwpBackInterrupt;
             rawPad[PAD_X]     = ((b & GamepadButtons::X) != GamepadButtons::None);
             rawPad[PAD_Y]     = ((b & GamepadButtons::Y) != GamepadButtons::None);
             rawPad[PAD_LB]    = ((b & GamepadButtons::LeftShoulder) != GamepadButtons::None);
@@ -738,7 +735,10 @@ bool Engine2D::processEvents() {
             rawPad[PAD_DOWN]  = ((b & GamepadButtons::DPadDown) != GamepadButtons::None)  || (reading.LeftThumbstickY < -0.48);
             rawPad[PAD_LEFT]  = ((b & GamepadButtons::DPadLeft) != GamepadButtons::None)  || (reading.LeftThumbstickX < -0.48);
             rawPad[PAD_RIGHT] = ((b & GamepadButtons::DPadRight) != GamepadButtons::None) || (reading.LeftThumbstickX >  0.48);
+        } else if (g_uwpBackInterrupt) {
+            rawPad[PAD_B] = true;
         }
+        g_uwpBackInterrupt = false;
     } catch (...) {}
 
 #elif defined(XBOX_BACKEND_SDL2)
@@ -865,23 +865,12 @@ void Engine2D::present() {
 #if defined(XBOX_BACKEND_UWP)
     if (!g_uwp.initialized) return;
 
-    // Controlla eventuale cambio risoluzione TV (1080p / 4K)
-    try {
-        auto window = winrt::Windows::UI::Core::CoreWindow::GetForCurrentThread();
-        if (window) {
-            auto bounds = window.Bounds();
-            auto disp = winrt::Windows::Graphics::Display::DisplayInformation::GetForCurrentView();
-            float dpi = disp.LogicalDpi();
-            int w = static_cast<int>((bounds.Width * dpi) / 96.0f + 0.5f);
-            int h = static_cast<int>((bounds.Height * dpi) / 96.0f + 0.5f);
-            if (w > 0 && h > 0 && (w != g_uwp.backbufW || h != g_uwp.backbufH)) {
-                g_uwp.rtv.Reset();
-                g_uwp.swapChain->ResizeBuffers(2, static_cast<UINT>(w), static_cast<UINT>(h),
-                                               DXGI_FORMAT_B8G8R8A8_UNORM, 0);
-                createUwpRenderTarget();
-            }
-        }
-    } catch (...) {}
+    if (g_uwpResizePending) {
+        g_uwpResizePending = false;
+        g_uwp.rtv.Reset();
+        g_uwp.swapChain->ResizeBuffers(2, 0, 0, DXGI_FORMAT_B8G8R8A8_UNORM, 0);
+        createUwpRenderTarget();
+    }
 
     g_uwp.context->UpdateSubresource(g_uwp.fbTex.Get(), 0, nullptr, framebuffer, VW * 4, 0);
 

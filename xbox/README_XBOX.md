@@ -36,16 +36,12 @@ Genera `xbox\build\LaGuglia_XboxEdition.exe` (premi `F11` o `MENU` nel titolo pe
 Il progetto in `xbox/uwp/` usa **Direct3D 11** (upscaling pixel-art nitido in 1080p/4K senza bordi overscan TV), **XAudio2** e **`Windows.Gaming.Input`**.
 
 #### Come installarlo sulla tua Xbox:
-1. **Ottieni il pacchetto `.appx` / `.msix` UWP `x64`**:
-   - **Automaticamente da GitHub (senza installare Visual Studio):** apri la scheda **Actions** del repository `Sololuminoso/LaGuglia` su GitHub e scarica l'artifact **`LaGuglia-Xbox-UWP-x64`**.
-   - **Oppure compilando in locale con Visual Studio 2022** (con componente *Sviluppo di app per la piattaforma UWP in C++*):
-     ```powershell
-     cmake -S xbox/uwp -B xbox/uwp/build -G "Visual Studio 17 2022" -A x64 -DCMAKE_SYSTEM_NAME=WindowsStore -DCMAKE_SYSTEM_VERSION=10.0
-     cmake --build xbox/uwp/build --config Release -- /p:UapAppxPackageBuildMode=SideloadOnly /p:AppxBundle=Never
-     ```
-2. **Carica il gioco sulla Xbox**:
+1. **Scarica il pacchetto `.msix` già compilato e firmato**:
+   - Vai nella sezione **Releases** di `https://github.com/Sololuminoso/LaGuglia/releases` e scarica direttamente il file **`LaGuglia_Xbox_x64_v1.0.1.msix`** (non un file `.zip`: Xbox Device Portal accetta esclusivamente pacchetti `.msix`!).
+   - *(Oppure, per generarlo in locale su un PC con Visual Studio C++ + Windows SDK, esegui `powershell -ExecutionPolicy Bypass -File xbox\uwp\build_msix.ps1`)*.
+2. **Carica il file `.msix` sulla Xbox**:
    - Attiva la **Xbox Developer Mode** sulla console e annota l'indirizzo di **Xbox Device Portal** mostrato a schermo (es. `https://192.168.1.50:11443`).
-   - Dal browser del PC apri quell'indirizzo, vai in **My games & apps → Add**, seleziona il file `.appx`/`.msix` (e l'eventuale certificato `.cer` nella cartella `AppPackages`) e clicca **Start**.
+   - Dal browser del PC apri quell'indirizzo, vai in **My games & apps → Add**, seleziona **`LaGuglia_Xbox_x64_v1.0.1.msix`**, clicca **Next** (non serve caricare nessuna dipendenza aggiuntiva) e premi **Start**.
    - Avvia **La Guglia d'Eclissi** direttamente dalla Home di Xbox Dev Mode col tuo pad!
 
 ---

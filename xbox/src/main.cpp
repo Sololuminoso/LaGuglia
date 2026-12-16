@@ -4,26 +4,46 @@
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
+#include <memory>
 #include <windows.h>
+#include <unknwn.h>
 #include <winrt/Windows.Foundation.h>
 #include <winrt/Windows.ApplicationModel.Core.h>
+#include <winrt/Windows.ApplicationModel.Activation.h>
 #include <winrt/Windows.UI.Core.h>
 
 using namespace winrt;
 using namespace Windows::ApplicationModel::Core;
+using namespace Windows::ApplicationModel::Activation;
 using namespace Windows::UI::Core;
 
 struct XboxAppView : implements<XboxAppView, IFrameworkView> {
-    void Initialize(CoreApplicationView const&) {}
-    void SetWindow(CoreWindow const& window) {
-        window.Activate();
+    void Initialize(CoreApplicationView const& applicationView) {
+        applicationView.Activated({ this, &XboxAppView::OnActivated });
     }
+
+    void SetWindow(CoreWindow const&) {}
+
     void Load(hstring const&) {}
+
     void Run() {
-        Game2D game;
-        game.run();
+        CoreWindow window = CoreWindow::GetForCurrentThread();
+        if (window) {
+            window.Activate();
+        }
+        std::unique_ptr<Game2D> game(new Game2D());
+        game->run();
     }
+
     void Uninitialize() {}
+
+private:
+    void OnActivated(CoreApplicationView const&, IActivatedEventArgs const&) {
+        CoreWindow window = CoreWindow::GetForCurrentThread();
+        if (window) {
+            window.Activate();
+        }
+    }
 };
 
 struct XboxAppViewSource : implements<XboxAppViewSource, IFrameworkViewSource> {
@@ -47,8 +67,9 @@ int __stdcall wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
 int main(int argc, char* argv[]) {
     (void)argc;
     (void)argv;
-    Game2D game;
-    game.run();
+    Game2D* game = new Game2D();
+    game->run();
+    delete game;
     return 0;
 }
 

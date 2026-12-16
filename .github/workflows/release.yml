@@ -7,29 +7,58 @@ on:
   workflow_dispatch:
     inputs:
       tag_name:
-        description: 'Release tag (e.g. v1.0.0)'
+        description: 'Release tag (e.g. v1.0.1)'
         required: true
-        default: 'v1.0.0'
+        default: 'v1.0.1'
 
 permissions:
   contents: write
 
 jobs:
-  release:
-    name: Build & Publish Public Release
-    runs-on: ubuntu-latest
+  build-xbox-msix:
+    name: Build Signed Xbox Dev Mode MSIX (x64)
+    runs-on: windows-2022
+    outputs:
+      tag: ${{ steps.ver.outputs.tag }}
     steps:
       - uses: actions/checkout@v4
 
       - name: Determine Version Tag
         id: ver
+        shell: pwsh
         run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            TAG="${{ github.event.inputs.tag_name }}"
-          else
-            TAG="${GITHUB_REF#refs/tags/}"
-          fi
-          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          if ("${{ github.event_name }}" -eq "workflow_dispatch") {
+            $tag = "${{ github.event.inputs.tag_name }}"
+          } else {
+            $tag = "${env:GITHUB_REF}" -replace '^refs/tags/', ''
+          }
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
+      - name: Compile, Pack & Sign Xbox x64 MSIX
+        shell: pwsh
+        run: |
+          ./xbox/uwp/build_msix.ps1 -VersionTag "${{ steps.ver.outputs.tag }}" -OutDir "${{ runner.temp }}/msix-out"
+
+      - name: Upload Signed MSIX Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: xbox-msix-signed
+          path: |
+            ${{ runner.temp }}/msix-out/*.msix
+            ${{ runner.temp }}/msix-out/*.cer
+
+  publish-release:
+    name: Build PC/Web & Publish Public GitHub Release
+    needs: build-xbox-msix
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download Signed Xbox MSIX
+        uses: actions/download-artifact@v4
+        with:
+          name: xbox-msix-signed
+          path: msix-pkg/
 
       - name: Install MinGW-w64 x64 Cross-Compiler & Zip
         run: |
@@ -38,7 +67,7 @@ jobs:
 
       - name: Build 1 - Original PC Edition (Windows x64 Standalone)
         run: |
-          TAG="${{ steps.ver.outputs.tag }}"
+          TAG="${{ needs.build-xbox-msix.outputs.tag }}"
           mkdir -p pkg/LaGuglia_Originale_PC
           x86_64-w64-mingw32-g++ -O2 -Wall -Wextra -static -static-libgcc -static-libstdc++ -mwindows \
             src/main.cpp src/engine2d.cpp src/audio.cpp src/sprites.cpp src/data.cpp src/map2d.cpp src/game2d.cpp \
@@ -48,7 +77,7 @@ jobs:
 
       - name: Build 2 - Xbox Controller PC Edition (Windows x64 Standalone + XInput)
         run: |
-          TAG="${{ steps.ver.outputs.tag }}"
+          TAG="${{ needs.build-xbox-msix.outputs.tag }}"
           mkdir -p pkg/LaGuglia_XboxEdition_PC
           x86_64-w64-mingw32-g++ -O2 -Wall -Wextra -static -static-libgcc -static-libstdc++ -mwindows \
             xbox/src/main.cpp xbox/src/engine2d.cpp xbox/src/audio.cpp xbox/src/sprites.cpp \
@@ -62,7 +91,7 @@ jobs:
 
       - name: Build 3 - Xbox Console Edge Browser Edition (WebAssembly + SDL2)
         run: |
-          TAG="${{ steps.ver.outputs.tag }}"
+          TAG="${{ needs.build-xbox-msix.outputs.tag }}"
           chmod +x xbox/web/build_web_xbox.sh
           ./xbox/web/build_web_xbox.sh
           mkdir -p pkg/LaGuglia_Xbox_Edge_Web
@@ -70,44 +99,41 @@ jobs:
           cp xbox/README_XBOX.md pkg/LaGuglia_Xbox_Edge_Web/
           (cd pkg && zip -r "../LaGuglia_Xbox_Edge_WebAssembly_${TAG}.zip" LaGuglia_Xbox_Edge_Web)
 
-      - name: Package 4 - Xbox One & Series X|S Native UWP Dev Mode Project
-        run: |
-          TAG="${{ steps.ver.outputs.tag }}"
-          mkdir -p pkg/LaGuglia_Xbox_UWP_DevMode
-          cp -r xbox/src xbox/uwp xbox/README_XBOX.md pkg/LaGuglia_Xbox_UWP_DevMode/
-          (cd pkg && zip -r "../LaGuglia_Xbox_UWP_DevMode_Project_${TAG}.zip" LaGuglia_Xbox_UWP_DevMode)
-
       - name: Write Release Notes
         run: |
-          TAG="${{ steps.ver.outputs.tag }}"
           cat << 'EOF' > release_notes.md
-          # La Guglia d'Eclissi — Release Ufficiale (PC & Xbox Edition)
+          # La Guglia d'Eclissi — PC & Console Xbox Edition
 
-          Roguelike deckbuilder 2D in **C++** completamente in italiano, con motore grafico pixel-art `640x400`, sintetizzatore audio chiptune procedurale in tempo reale, ritratti stile *Stardew Valley*, **3 Atti da 10 piani ramificati** (30 piani totali) e **3 Archetipi originali**:
-          - **Torin, Fabbro delle Braci** — *Calore, Forgia & Scudo Incandescente*
-          - **Lyra, Tessitrice del Tempo** — *Eco Temporale, Gelo & Controllo*
-          - **Vesper, Cavaliere Lunare** — *Fasi Lunari, Eclissi & Rubavita*
+          Roguelike deckbuilder 2D in **C++** completamente in italiano, con motore grafico pixel-art `640x400`, sintetizzatore audio chiptune procedurale, ritratti stile *Stardew Valley*, **3 Atti da 10 piani ramificati** (30 piani totali) e **3 Archetipi originali** (*Torin, Fabbro delle Braci* · *Lyra, Tessitrice del Tempo* · *Vesper, Cavaliere Lunare*).
 
           ---
 
-          ## Pacchetti Scaricabili
+          ## Installazione diretta su Console Xbox (Xbox Dev Mode)
+          - Scarica **`LaGuglia_Xbox_x64_*.msix`** direttamente qui sotto (**non** serve estrarlo!).
+          - Apri **Xbox Device Portal** dal browser del PC (`https://<IP-DELLA-TUA-XBOX>:11443`), vai su **My games & apps → Add**, seleziona il file **`.msix`** scaricato, clicca **Next** (nessuna dipendenza extra necessaria: tutte le librerie runtime sono già integrate nel pacchetto `.msix`!) e premi **Start**.
+          - *(Opzionale: se richiesto dal portale, è allegato anche il certificato pubblico `.cer` con cui il pacchetto `.msix` è firmato).*
 
-          1. **`LaGuglia_Originale_Windows_x64_*.zip`** — Versione originale per **PC Windows (64-bit standalone, zero DLL richieste)** ottimizzata per Mouse & Tastiera. Estrai ed esegui `LaGuglia2D.exe`.
-          2. **`LaGuglia_XboxEdition_PC_Pad_x64_*.zip`** — **Xbox Controller Edition per PC Windows (64-bit standalone)** con supporto nativo XInput, navigazione D-Pad / Levetta su tutte le schermate, badge colorati `(A)` `(B)` `(X)` `(Y)`, vibrazione (Rumble) e modalità Schermo Intero (`F11` / tasto `MENU`).
-          3. **`LaGuglia_Xbox_Edge_WebAssembly_*.zip`** — Edizione **HTML5 / WebAssembly + SDL2** giocabile direttamente su console **Xbox One / Xbox Series X|S** tramite il browser *Microsoft Edge* col controller Xbox (senza bisogno di Dev Mode).
-          4. **`LaGuglia_Xbox_UWP_DevMode_Project_*.zip`** — Progetto **UWP C++17** (*Direct3D 11 + XAudio2 + Windows.Gaming.Input*) pronto per la compilazione in Visual Studio e l'installazione nativa su console **Xbox One / Xbox Series X|S** in *Xbox Developer Mode*.
+          ---
+
+          ## Tutti i File della Release
+
+          1. **`LaGuglia_Xbox_x64_*.msix`** — Pacchetto **MSIX nativo `x64` compilato e firmato** per **Xbox One e Xbox Series X|S (Developer Mode)** (*Direct3D 11 + XAudio2 + Windows.Gaming.Input*, zero dipendenze esterne).
+          2. **`LaGuglia_XboxEdition_PC_Pad_x64_*.zip`** — **Xbox Controller Edition per PC Windows (`x64` standalone)** con XInput, badge colorati `(A)` `(B)` `(X)` `(Y)`, vibrazione (Rumble) e Schermo Intero (`F11` / `MENU`).
+          3. **`LaGuglia_Originale_Windows_x64_*.zip`** — Versione originale per **PC Windows (`x64` standalone)** per Mouse & Tastiera.
+          4. **`LaGuglia_Xbox_Edge_WebAssembly_*.zip`** — Versione **HTML5 / WebAssembly + SDL2** giocabile via browser *Microsoft Edge* su Xbox o PC.
           EOF
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ steps.ver.outputs.tag }}
-          name: "La Guglia d'Eclissi ${{ steps.ver.outputs.tag }} — PC & Xbox Edition"
+          tag_name: ${{ needs.build-xbox-msix.outputs.tag }}
+          name: "La Guglia d'Eclissi ${{ needs.build-xbox-msix.outputs.tag }} — Xbox MSIX & PC Edition"
           body_path: release_notes.md
           draft: false
           prerelease: false
           files: |
-            LaGuglia_Originale_Windows_x64_${{ steps.ver.outputs.tag }}.zip
-            LaGuglia_XboxEdition_PC_Pad_x64_${{ steps.ver.outputs.tag }}.zip
-            LaGuglia_Xbox_Edge_WebAssembly_${{ steps.ver.outputs.tag }}.zip
-            LaGuglia_Xbox_UWP_DevMode_Project_${{ steps.ver.outputs.tag }}.zip
+            msix-pkg/*.msix
+            msix-pkg/*.cer
+            LaGuglia_XboxEdition_PC_Pad_x64_${{ needs.build-xbox-msix.outputs.tag }}.zip
+            LaGuglia_Originale_Windows_x64_${{ needs.build-xbox-msix.outputs.tag }}.zip
+            LaGuglia_Xbox_Edge_WebAssembly_${{ needs.build-xbox-msix.outputs.tag }}.zip

@@ -7,6 +7,7 @@
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
+#include <mutex>
 #include <windows.h>
 #include <xaudio2.h>
 #elif defined(XBOX_BACKEND_SDL2)
@@ -228,8 +229,7 @@ IXAudio2* g_xaudio = nullptr;
 IXAudio2MasteringVoice* g_masterVoice = nullptr;
 IXAudio2SourceVoice* g_sourceVoice = nullptr;
 short g_xaBufs[XA_BUFFERS][BUF_SAMPLES];
-CRITICAL_SECTION g_cs;
-bool g_csInit = false;
+std::mutex g_xaMutex;
 volatile bool g_running = false;
 
 class XAudioVoiceCallback : public IXAudio2VoiceCallback {
@@ -243,9 +243,10 @@ public:
     void STDMETHODCALLTYPE OnBufferEnd(void* ctx) override {
         if (!g_running || !g_sourceVoice) return;
         int idx = static_cast<int>(reinterpret_cast<intptr_t>(ctx));
-        EnterCriticalSection(&g_cs);
-        fillAudioBufferUnlocked(g_xaBufs[idx], BUF_SAMPLES);
-        LeaveCriticalSection(&g_cs);
+        {
+            std::lock_guard<std::mutex> lock(g_xaMutex);
+            fillAudioBufferUnlocked(g_xaBufs[idx], BUF_SAMPLES);
+        }
 
         XAUDIO2_BUFFER xb = {};
         xb.AudioBytes = sizeof(g_xaBufs[idx]);
@@ -312,8 +313,6 @@ void init() {
 
 #if defined(XBOX_BACKEND_UWP)
     if (g_xaudio) return;
-    InitializeCriticalSection(&g_cs);
-    g_csInit = true;
     if (FAILED(XAudio2Create(&g_xaudio, 0, XAUDIO2_DEFAULT_PROCESSOR))) {
         g_xaudio = nullptr;
         return;
@@ -413,10 +412,6 @@ void shutdown() {
         g_xaudio->Release();
         g_xaudio = nullptr;
     }
-    if (g_csInit) {
-        DeleteCriticalSection(&g_cs);
-        g_csInit = false;
-    }
 
 #elif defined(XBOX_BACKEND_SDL2)
     if (g_sdlAudioDev != 0) {
@@ -455,9 +450,10 @@ void playSfx(SfxKind sfx) {
 
 #if defined(XBOX_BACKEND_UWP)
     if (!g_sourceVoice) return;
-    EnterCriticalSection(&g_cs);
-    enqueueSfxUnlocked(sfx);
-    LeaveCriticalSection(&g_cs);
+    {
+        std::lock_guard<std::mutex> lock(g_xaMutex);
+        enqueueSfxUnlocked(sfx);
+    }
 
 #elif defined(XBOX_BACKEND_SDL2)
     if (g_sdlAudioDev == 0) return;
