@@ -34,7 +34,6 @@ x86/
 CMakeFiles/
 CMakeCache.txt
 cmake_install.cmake
-Makefile
 compile_commands.json
 
 # IDE / Editor folders
