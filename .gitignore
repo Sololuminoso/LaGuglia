@@ -1,0 +1,46 @@
+# SSH keys (never commit private/public keys)
+keyGithub
+keyGithub.pub
+*.pem
+*.key
+id_rsa*
+id_ed25519*
+
+# C++ build artifacts & binaries
+*.o
+*.obj
+*.exe
+*.out
+*.app
+*.dll
+*.so
+*.dylib
+*.a
+*.lib
+*.pdb
+*.ilk
+*.exp
+*.pch
+*.gch
+
+# Build directories
+build/
+out/
+bin/
+Debug/
+Release/
+x64/
+x86/
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+Makefile
+compile_commands.json
+
+# IDE / Editor folders
+.vs/
+.vscode/
+.idea/
+*.sln.docstates
+*.suo
+*.user
